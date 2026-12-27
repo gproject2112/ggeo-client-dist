@@ -1,0 +1,22 @@
+# GGEO client runtime dependencies.
+# Floors = tested versions. The updater pip-installs this file when it
+# changes, so raising a floor upgrades every install on next update.
+
+# Web framework (local UI)
+fastapi>=0.169.0
+uvicorn>=0.58.0
+sse-starlette>=4.0.4
+
+# GPS engine. Exact pin: shipped unattended by the updater; bump only after
+# hardware-testing the tunnel on a real device.
+pymobiledevice3==11.84.0
+
+httpx>=0.29,<1        # host API client; 1.0 will be breaking
+itsdangerous>=2.2.0   # session cookie signing
+zeroconf>=0.154.1     # mDNS; >=0.149.16 fixes CVE-2026-48487 (cache poisoning)
+pystray>=0.19.5       # system tray
+pillow>=12.3.0        # tray icon
+
+# Windows only
+pywintunx-pmd3>=1.0.2; sys_platform == "win32"  # WinTUN driver; redundant since pmd3 11.84 bundles wintun.dll — remove after Windows re-verify
+pywin32>=312; sys_platform == "win32"           # shell APIs (shortcuts)
