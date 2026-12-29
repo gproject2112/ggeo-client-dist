@@ -1,8 +1,29 @@
 #!/bin/bash
 clear
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-python3 _internal/scripts/menu.py
+
+# Interpreter resolution: prefer an explicitly supported Python (3.11-3.13)
+# instead of whatever `python3` happens to be (could be older/newer).
+PY=""
+for c in python3.13 python3.12 python3.11 python3; do
+    if command -v "$c" >/dev/null 2>&1; then
+        v=$("$c" -c 'import sys;print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || echo "0")
+        case "$v" in
+            3.11|3.12|3.13) PY="$c"; break ;;
+        esac
+    fi
+done
+
+if [ -z "$PY" ]; then
+    echo "GGeo requires Python 3.11, 3.12, or 3.13."
+    echo "Run Install-GGEO.command, or install Python from https://www.python.org/downloads/"
+    read -n 1 -s -r -p "Press any key to exit..."
+    exit 1
+fi
+
+"$PY" _internal/scripts/menu.py
 rc=$?
+
 if [ "$TERM_PROGRAM" = "Apple_Terminal" ]; then
     tty_path=$(tty)
     osascript >/dev/null 2>&1 <<APPLE
