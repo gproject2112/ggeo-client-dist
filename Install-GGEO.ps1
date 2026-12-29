@@ -394,8 +394,13 @@ if (Test-Path (Join-Path $dest ".git")) {
     if ($DryRun) {
         Write-Host "  (dry-run) would run git -C $dest pull --ff-only"
     } else {
-        & $git -C $dest pull --ff-only
-        if ($LASTEXITCODE -ne 0) { Write-StepFailure $stepNo $stepName "git pull failed - check the connection" }
+        $remoteUrl = & $git -C $dest remote get-url origin 2>$null
+        if ($remoteUrl -notmatch "ggeo-client-dist") {
+            Write-StepFailure $stepNo $stepName "$dest already contains a different repo ($remoteUrl); expected ggeo-client-dist there"
+        } else {
+            & $git -C $dest pull --ff-only
+            if ($LASTEXITCODE -ne 0) { Write-StepFailure $stepNo $stepName "git pull failed - check the connection" }
+        }
     }
 } else {
     Write-Step $stepNo $stepName "run" "cloning to $dest ..."
