@@ -1,4 +1,4 @@
-# GGeo Client — one-click installer monitor (Windows).
+# GGeo Client - one-click installer monitor (Windows).
 # Step machine from docs/INSTALLER-DESIGN.md: Detect -> Act -> Verify per
 # step, idempotent, resumable. All downloads come from official vendor URLs
 # and are Authenticode-verified. Usage:
@@ -11,21 +11,35 @@ param(
     [switch]$NoLaunch
 )
 
-# PowerShell 5.1 defaults to TLS 1.0 on older images — every vendor here
+# PowerShell 5.1 defaults to TLS 1.0 on older images - every vendor here
 # requires TLS 1.2+, and downloads would abort otherwise.
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $ErrorActionPreference = "Stop"
 $ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
 $LogFile = Join-Path $ScriptDir "ggeo-install.log"
-Start-Transcript -Path $LogFile -Append | Out-Null
+try {
+    Start-Transcript -Path $LogFile -Append | Out-Null
+} catch {
+    # Read-only/synced folders must not kill the installer before it starts.
+    Write-Warning "Log file unavailable at $LogFile ($($_.Exception.Message)); continuing without it."
+}
+
+trap {
+    Write-Host ""
+    Write-Host "  FATAL: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "  Location: $($_.InvocationInfo.PositionMessage)" -ForegroundColor DarkGray
+    try { Stop-Transcript | Out-Null } catch { }
+    if (-not $env:CI) { Read-Host "Press Enter to exit" }
+    exit 1
+}
 
 $Global:Failures = @()
 
 function Write-Banner {
     Write-Host ""
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "  GGeo Client — Installer"
+    Write-Host "  GGeo Client - Installer"
     Write-Host "  All prerequisites are installed automatically from official sources."
     Write-Host "  Log: $LogFile"
     Write-Host "============================================================" -ForegroundColor Cyan
@@ -125,7 +139,7 @@ function Resolve-iTunesUrl {
 }
 
 function Get-Python313Exe {
-    # Any supported 3.13 interpreter, wherever it lives (py launcher first —
+    # Any supported 3.13 interpreter, wherever it lives (py launcher first -
     # it sees registered installs like hostedtoolcache on CI images too).
     $pyLauncher = "C:\Windows\py.exe"
     if (Test-Path $pyLauncher) {
@@ -248,7 +262,7 @@ if (Test-Path $vcr) {
                 throw "vcruntime140.dll still missing after install"
             }
         } catch {
-            Fail-Step $stepNo $stepName "$($_.Exception.Message) — run this installer again"
+            Fail-Step $stepNo $stepName "$($_.Exception.Message) - run this installer again"
         }
     }
 }
@@ -286,7 +300,7 @@ if ($py) {
             if ($LASTEXITCODE -ne 0) { throw "ssl/ctypes sanity check failed (C runtime issue?)" }
             Write-Step $stepNo $stepName "skip" $v
         } catch {
-            Fail-Step $stepNo $stepName "$($_.Exception.Message) — run this installer again"
+            Fail-Step $stepNo $stepName "$($_.Exception.Message) - run this installer again"
         }
     }
 }
@@ -313,7 +327,7 @@ if ($git) {
             if (-not $git) { throw "git.exe not found after install" }
             Write-Step $stepNo $stepName "skip" (& $git --version)
         } catch {
-            Fail-Step $stepNo $stepName "$($_.Exception.Message) — run this installer again"
+            Fail-Step $stepNo $stepName "$($_.Exception.Message) - run this installer again"
         }
     }
 }
@@ -341,7 +355,7 @@ if (Test-Amds) {
                 $p = Start-Process -FilePath "msiexec.exe" -ArgumentList "/i", "`"$msi`"", "/qn", "/norestart" -Wait -PassThru
                 if ($p.ExitCode -eq 0 -or $p.ExitCode -eq 3010) {
                     if ($p.ExitCode -eq 3010) {
-                        Write-Host "      (driver requests a restart; continuing — restart recommended later)" -ForegroundColor DarkYellow
+                        Write-Host "      (driver requests a restart; continuing - restart recommended later)" -ForegroundColor DarkYellow
                     }
                     $installed = Test-Amds
                 } else {
@@ -358,10 +372,10 @@ if (Test-Amds) {
                 Write-Host "      IMPORTANT: unplug and replug the iPhone USB cable" -ForegroundColor Yellow
                 Write-Host "      (the driver binds when the device reconnects)." -ForegroundColor Yellow
             } else {
-                Fail-Step $stepNo $stepName "service did not appear — run again, or install 'Apple Devices' from the Microsoft Store"
+                Fail-Step $stepNo $stepName "service did not appear - run again, or install 'Apple Devices' from the Microsoft Store"
             }
         } catch {
-            Fail-Step $stepNo $stepName "$($_.Exception.Message) — run this installer again"
+            Fail-Step $stepNo $stepName "$($_.Exception.Message) - run this installer again"
         }
     }
 }
@@ -377,7 +391,7 @@ if (Test-Path (Join-Path $dest ".git")) {
         Write-Host "  (dry-run) would run git -C $dest pull --ff-only"
     } else {
         & $git -C $dest pull --ff-only
-        if ($LASTEXITCODE -ne 0) { Fail-Step $stepNo $stepName "git pull failed — check the connection" }
+        if ($LASTEXITCODE -ne 0) { Fail-Step $stepNo $stepName "git pull failed - check the connection" }
     }
 } else {
     Write-Step $stepNo $stepName "run" "cloning to $dest ..."
@@ -385,7 +399,7 @@ if (Test-Path (Join-Path $dest ".git")) {
         Write-Host "  (dry-run) would run git clone https://github.com/gproject2112/ggeo-client-dist $dest"
     } else {
         & $git clone "https://github.com/gproject2112/ggeo-client-dist" $dest
-        if ($LASTEXITCODE -ne 0) { Fail-Step $stepNo $stepName "git clone failed — check the connection" }
+        if ($LASTEXITCODE -ne 0) { Fail-Step $stepNo $stepName "git clone failed - check the connection" }
     }
 }
 if (-not $DryRun -and -not $Global:Failures.Count -and (Test-Path (Join-Path $dest "GGeo.bat"))) {
@@ -397,7 +411,7 @@ Write-Host ""
 if ($Global:Failures.Count -and -not $DryRun) {
     Write-Host "  Some steps FAILED:" -ForegroundColor Red
     $Global:Failures | ForEach-Object { Write-Host "   - $_" -ForegroundColor Red }
-    Write-Host "  Fix the cause, then RUN THIS INSTALLER AGAIN —" -ForegroundColor Red
+    Write-Host "  Fix the cause, then RUN THIS INSTALLER AGAIN -" -ForegroundColor Red
     Write-Host "  completed steps are skipped automatically." -ForegroundColor Red
     Stop-Transcript | Out-Null
     if (-not $env:CI) { Read-Host "Press Enter to exit" }
