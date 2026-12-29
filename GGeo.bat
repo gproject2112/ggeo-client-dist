@@ -3,6 +3,12 @@ cls
 cd /d "%~dp0"
 setlocal
 
+REM A stale PYTHONHOME/PYTHONPATH from an older Python breaks every
+REM interpreter in this tree ("platform independent libraries <prefix>").
+REM GGeo's runtime is self-contained, so ignore them for the whole chain.
+set "PYTHONHOME="
+set "PYTHONPATH="
+
 REM Interpreter resolution: prefer an explicitly supported Python (3.11-3.13)
 REM over whatever `python` happens to resolve to (Store alias / newer major).
 set "PY="

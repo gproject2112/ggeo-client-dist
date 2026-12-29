@@ -61,7 +61,7 @@ function Write-Step([int]$No, [string]$Name, [string]$State, [string]$Note = "")
     Write-Host ("  [{0}/5] {1,-38} {2} {3}" -f $No, $Name, $mark, $Note) -ForegroundColor $color
 }
 
-function Fail-Step([int]$No, [string]$Name, [string]$Why) {
+function Write-StepFailure([int]$No, [string]$Name, [string]$Why) {
     Write-Step $No $Name "fail" $Why
     $Global:Failures += "[$No] $Name -- $Why"
 }
@@ -72,7 +72,7 @@ function Test-Admin {
         [Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-function Refresh-Path {
+function Update-PathEnv {
     $machine = [Environment]::GetEnvironmentVariable("PATH", "Machine")
     $user = [Environment]::GetEnvironmentVariable("PATH", "User")
     $env:PATH = "$machine;$user"
@@ -255,14 +255,14 @@ if (Test-Path $vcr) {
             Invoke-Download $url $out
             $p = Start-Process -FilePath $out -ArgumentList "/install", "/quiet", "/norestart" -Wait -PassThru
             if ($p.ExitCode -notin @(0, 3010)) { throw "vc_redist exited with code $($p.ExitCode)" }
-            Refresh-Path
+            Update-PathEnv
             if (Test-Path $vcr) {
                 Write-Step $stepNo $stepName "skip" "installed"
             } else {
                 throw "vcruntime140.dll still missing after install"
             }
         } catch {
-            Fail-Step $stepNo $stepName "$($_.Exception.Message) - run this installer again"
+            Write-StepFailure $stepNo $stepName "$($_.Exception.Message) - run this installer again"
         }
     }
 }
@@ -294,13 +294,17 @@ if ($py) {
                 try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch { }
                 throw "python.exe not found 240s after install started (see installer log above)"
             }
-            $v = & $py --version 2>&1
+            $v = & $py -E --version 2>&1
             if ($v -notmatch "^Python 3\.13\.") { throw "unexpected interpreter version: $v" }
-            & $py -c "import ssl, ctypes" 2>&1 | Out-Null
+            & $py -E -c "import ssl, ctypes" 2>&1 | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "ssl/ctypes sanity check failed (C runtime issue?)" }
+            if ($env:PYTHONHOME -or $env:PYTHONPATH) {
+                Write-Host "      note: PYTHONHOME/PYTHONPATH is set and points elsewhere;" -ForegroundColor DarkYellow
+                Write-Host "            GGeo ignores them for its own runtime." -ForegroundColor DarkYellow
+            }
             Write-Step $stepNo $stepName "skip" $v
         } catch {
-            Fail-Step $stepNo $stepName "$($_.Exception.Message) - run this installer again"
+            Write-StepFailure $stepNo $stepName "$($_.Exception.Message) - run this installer again"
         }
     }
 }
@@ -322,12 +326,12 @@ if ($git) {
             Invoke-Download $info.Url $out
             $p = Start-Process -FilePath $out -ArgumentList "/VERYSILENT", "/NORESTART", "/NOCANCEL", "/SP-" -Wait -PassThru
             if ($p.ExitCode -ne 0) { throw "Git installer exited with code $($p.ExitCode)" }
-            Refresh-Path
+            Update-PathEnv
             $git = Get-GitExe
             if (-not $git) { throw "git.exe not found after install" }
             Write-Step $stepNo $stepName "skip" (& $git --version)
         } catch {
-            Fail-Step $stepNo $stepName "$($_.Exception.Message) - run this installer again"
+            Write-StepFailure $stepNo $stepName "$($_.Exception.Message) - run this installer again"
         }
     }
 }
@@ -372,10 +376,10 @@ if (Test-Amds) {
                 Write-Host "      IMPORTANT: unplug and replug the iPhone USB cable" -ForegroundColor Yellow
                 Write-Host "      (the driver binds when the device reconnects)." -ForegroundColor Yellow
             } else {
-                Fail-Step $stepNo $stepName "service did not appear - run again, or install 'Apple Devices' from the Microsoft Store"
+                Write-StepFailure $stepNo $stepName "service did not appear - run again, or install 'Apple Devices' from the Microsoft Store"
             }
         } catch {
-            Fail-Step $stepNo $stepName "$($_.Exception.Message) - run this installer again"
+            Write-StepFailure $stepNo $stepName "$($_.Exception.Message) - run this installer again"
         }
     }
 }
@@ -391,7 +395,7 @@ if (Test-Path (Join-Path $dest ".git")) {
         Write-Host "  (dry-run) would run git -C $dest pull --ff-only"
     } else {
         & $git -C $dest pull --ff-only
-        if ($LASTEXITCODE -ne 0) { Fail-Step $stepNo $stepName "git pull failed - check the connection" }
+        if ($LASTEXITCODE -ne 0) { Write-StepFailure $stepNo $stepName "git pull failed - check the connection" }
     }
 } else {
     Write-Step $stepNo $stepName "run" "cloning to $dest ..."
@@ -399,7 +403,7 @@ if (Test-Path (Join-Path $dest ".git")) {
         Write-Host "  (dry-run) would run git clone https://github.com/gproject2112/ggeo-client-dist $dest"
     } else {
         & $git clone "https://github.com/gproject2112/ggeo-client-dist" $dest
-        if ($LASTEXITCODE -ne 0) { Fail-Step $stepNo $stepName "git clone failed - check the connection" }
+        if ($LASTEXITCODE -ne 0) { Write-StepFailure $stepNo $stepName "git clone failed - check the connection" }
     }
 }
 if (-not $DryRun -and -not $Global:Failures.Count -and (Test-Path (Join-Path $dest "GGeo.bat"))) {

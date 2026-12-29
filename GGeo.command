@@ -1,4 +1,7 @@
 #!/bin/bash
+# A stale PYTHONHOME/PYTHONPATH from an older Python breaks every interpreter
+# ("platform independent libraries <prefix>"). GGeo is self-contained; ignore.
+unset PYTHONHOME PYTHONPATH 2>/dev/null
 clear
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
